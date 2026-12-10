@@ -14,7 +14,7 @@ jobs:
       TAGS_KEEP: 6
     runs-on: cosa-${{ github.event.repository.name }}
     container:
-      image: quay.io/coreos-assembler/coreos-assembler:latest@sha256:ac348288f700ddf4c7e0d96fb8b5e1f34baa0f905873dc20b5f18ebf4cd67c18
+      image: quay.io/coreos-assembler/coreos-assembler:latest@sha256:56ec42518f81950aef9a8e4e020be249a7247b9a4fc1684ef1b511e93945e750
     permissions:
       contents: write
     steps:
