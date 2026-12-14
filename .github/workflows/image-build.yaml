@@ -23,8 +23,6 @@ jobs:
       run: |
         set -e
         cd $WORKSPACE
-        sudo chown -R 1000:1000 .
-
         TARGETARCH=$(arch)
         TARGETARCH=${TARGETARCH/x86_64/amd64} && TARGETARCH=${TARGETARCH/aarch64/arm64}
 
