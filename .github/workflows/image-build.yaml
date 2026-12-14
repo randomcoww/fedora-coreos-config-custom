@@ -12,6 +12,7 @@ jobs:
   build:
     env:
       TAGS_KEEP: 6
+      WORKSPACE: /__w/${{ github.event.repository.name }}/${{ github.event.repository.name }}
     runs-on: cosa-${{ github.event.repository.name }}
     container:
       image: quay.io/coreos-assembler/coreos-assembler:latest@sha256:a9027f5606cd8115a5a0ccc460e72b0380e12f3a3e9f9055d00a57662a7fbcbd
@@ -21,7 +22,7 @@ jobs:
     - name: Prepare tools
       run: |
         set -e
-        cd $HOME
+        cd $WORKSPACE
         TARGETARCH=$(arch)
         TARGETARCH=${TARGETARCH/x86_64/amd64} && TARGETARCH=${TARGETARCH/aarch64/arm64}
 
@@ -32,7 +33,7 @@ jobs:
 
     - name: Checkout
       run: |
-        cd $HOME
+        cd $WORKSPACE
         git clone --depth=1 --shallow-submodules --recurse-submodules \
           ${{ github.server_url }}/${{ github.repository }}.git repo
 
@@ -42,12 +43,12 @@ jobs:
         mkdir -p overlay.d/91custom/etc/pki/ca-trust/source/anchors
         echo -e "$INTERNAL_CA_CERT" > overlay.d/91custom/etc/pki/ca-trust/source/anchors/ca.crt
 
-    # COSA will remove anything existing in the build path. Run in dedicated $HOME/workspace path.
+    # COSA will remove anything existing in the build path. Run in dedicated $WORKSPACE/workspace path.
     - name: Run init
       run: |
-        mkdir -p $HOME/workspace
-        cd $HOME/workspace
-        cosa init --force $HOME/repo/fedora-coreos-config
+        mkdir -p $WORKSPACE/workspace
+        cd $WORKSPACE/workspace
+        cosa init --force $WORKSPACE/repo/fedora-coreos-config
         echo "BUILD_TAG=$(src/config/versionary).$(date -u +%s)" | sudo tee -a "$GITHUB_ENV"
 
     # Perl is blocked by upstream. Build keepalived without perl dependency.
@@ -59,8 +60,8 @@ jobs:
           libnftnl-devel \
           unzip
 
-        mkdir -p $HOME/rpmbuild
-        cd $HOME/rpmbuild
+        mkdir -p $WORKSPACE/rpmbuild
+        cd $WORKSPACE/rpmbuild
 
         source /etc/os-release
         git clone --depth 1 -b f$VERSION_ID \
@@ -73,35 +74,35 @@ jobs:
           --with nftables \
           --without debug
 
-        cp -r $HOME/rpmbuild/RPMS/$(arch)/. $HOME/workspace/overrides/rpm/
+        cp -r $WORKSPACE/rpmbuild/RPMS/$(arch)/. $WORKSPACE/workspace/overrides/rpm/
 
     - name: Run build
       run: |
-        cd $HOME/workspace
+        cd $WORKSPACE/workspace
         cosa build --version=$BUILD_TAG
 
     - name: Run buildextend-live
       run: |
-        cd $HOME/workspace
+        cd $WORKSPACE/workspace
         cosa buildextend-live
 
     - name: Add kargs
       run: |
-        cd $HOME/workspace
+        cd $WORKSPACE/workspace
         sudo coreos-installer iso kargs modify --append \
           $BUILD_TAG_KARG=$BUILD_TAG \
           builds/latest/$(arch)/fedora-*-live-*.iso
 
     - name: Push image
       run: |
-        cd $HOME
+        cd $WORKSPACE
         ./rclone copy -v workspace/builds/latest/$(arch) :s3:boot/ \
           --s3-env-auth --include "fedora-*-live-*"
 
     # TODO: support multiple archs
     - name: Create tag
       run: |
-        cd $HOME/repo
+        cd $WORKSPACE/repo
         git config --global user.email "${{ github.actor }}@users.noreply.github.com"
         git config --global user.name "${{ github.actor }}"
         git tag -a $BUILD_TAG -m "Build $BUILD_TAG"
@@ -111,7 +112,7 @@ jobs:
     # TODO: support multiple archs
     - name: Remove old images
       run: |
-        cd $HOME
+        cd $WORKSPACE
         tags=$(./rclone lsjson -v :s3:boot/ --s3-env-auth --include "fedora-*-live-rootfs*" \
           | jq -r '[.[] | select(.Name)] | sort_by(.ModTime) | .[].Name' | sed -r 's/(fedora-.*-live)-.*$/\1/' | head -n -$TAGS_KEEP)
         for tag in $tags; do
